@@ -1,0 +1,20 @@
+name: Task organizer tests
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  bash-tests:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Fresh checkout
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Run integration tests
+        run: bash tests/integration.sh
