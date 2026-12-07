@@ -9,6 +9,8 @@ A Bash script that helps students keep track of assignments, projects, exams and
 Bash 4+ and GNU `date` (Linux, WSL, or Git Bash on Windows). On macOS install coreutils (`brew install coreutils`) and put its `date` first in `PATH`.
 
 ## Running
+
+Run from the integrated branch after combining all three feature branches. The entry script loads `task_storage.sh` and `priority_reminders.sh`.
 ```bash
 chmod +x taskOrganizer.sh
 ./taskOrganizer.sh
@@ -34,7 +36,9 @@ A reminder is also shown automatically when the program starts.
 ## Files
 | File | Purpose |
 |------|---------|
-| `taskOrganizer.sh` | Main script |
+| `taskOrganizer.sh` | Entry point, manual task management and calendar views |
+| `task_storage.sh` | Task storage, validation, listing and file import |
+| `priority_reminders.sh` | Priority, deadline reminders and completion tracking |
 | `tasks.txt` | Pending tasks: `id\|name\|description\|due\|priority` |
 | `completed.txt` | Completed tasks (same fields + completion date) |
 | `settings.conf` | Reminder window (`REMINDER_DAYS=7`) |
@@ -49,8 +53,10 @@ Physics Lab Report, 2026-12-15
 ```
 
 ## Work distribution
-| Member | Features |
-|--------|----------|
-| Siddh Shah | Add / edit / delete tasks, calendar views (daily, weekly, monthly), repo management |
-| Nathaniel Peynado-Tremblett | File import (option 8), automatic extraction of names and dates, data storage |
-| Jayden Blackwood | Priority levels, deadline reminders, completion tracking, testing |
+| Member | Branch | Assigned modules and features |
+|---|---|---|
+| Siddh Shah | `siddh-branch` | `taskOrganizer.sh`, `README.md`: main menu, add/edit/delete tasks, calendar views, integration |
+| Nathaniel Peynado-Tremblett | `North-Flames44-branch` | `task_storage.sh`, `tasks.txt`, `sample_import.txt`: storage, validation, listing, file import |
+| Jayden Blackwood | `CapoAllen-branch` | `priority_reminders.sh`, `completed.txt`, `settings.conf`: priority, deadline reminders, completion tracking |
+
+The branch split organizes assigned functionality; Git commit history records the actual changes. All modules are needed for the integrated application.

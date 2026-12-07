@@ -18,46 +18,15 @@ CONF="$DIR/settings.conf"
 
 RED=$'\e[31m'; YEL=$'\e[33m'; GRN=$'\e[32m'; BLD=$'\e[1m'; RST=$'\e[0m'
 
-# ----------------------------- Setup / helpers ----------------------------
-init_files() {
-    touch "$TASKS" "$DONE"
-    [[ -f "$CONF" ]] || echo "REMINDER_DAYS=7" > "$CONF"
-}
+# Load feature modules from the integrated repository.
+for module in task_storage.sh priority_reminders.sh; do
+    if [[ ! -f "$DIR/$module" ]]; then
+        printf 'Missing module: %s. Integrate all three team branches first.\n' "$module" >&2
+        exit 1
+    fi
+    source "$DIR/$module" || exit 1
+done
 
-get_reminder_days() {
-    local v
-    v=$(grep -E '^REMINDER_DAYS=[0-9]+$' "$CONF" | tail -1 | cut -d= -f2)
-    echo "${v:-7}"
-}
-
-# Remove characters that would break the pipe-delimited storage format.
-clean() {
-    local s=${1//|/\/}
-    s=${s//\\/\/}
-    printf '%s' "$s" | tr -d '\r\n'
-}
-
-valid_date() {
-    [[ $1 =~ ^[0-9]{4}-[0-9]{2}-[0-9]{2}$ ]] && date -d "$1" +%F >/dev/null 2>&1 \
-        && [[ $(date -d "$1" +%F) == "$1" ]]
-}
-
-days_until() {   # whole days from today to date $1 (negative = overdue)
-    local t n
-    t=$(date -u -d "$1" +%s); n=$(date -u -d "$(date +%F)" +%s)
-    echo $(( (t - n) / 86400 ))
-}
-
-next_id() {
-    local m
-    m=$(cat "$TASKS" "$DONE" | cut -d'|' -f1 | sort -n | tail -1)
-    echo $(( ${m:-0} + 1 ))
-}
-
-task_exists() { awk -F'|' -v id="$1" '$1==id{f=1} END{exit !f}' "$TASKS"; }
-get_task()    { awk -F'|' -v id="$1" '$1==id' "$TASKS"; }
-
-# Sets global DATE_IN (re-prompts until valid). $2 = "keep" allows blank.
 ask_date() {
     local in
     while true; do
@@ -68,43 +37,6 @@ ask_date() {
     done
 }
 
-# Sets global PRIO_IN to low/medium/high. $2 = "keep" allows blank.
-ask_priority() {
-    local in
-    while true; do
-        read -rp "$1" in
-        in=${in,,}
-        if [[ -z $in && $2 == keep ]]; then PRIO_IN=""; return; fi
-        case $in in
-            l|low)    PRIO_IN=low;    return ;;
-            m|medium) PRIO_IN=medium; return ;;
-            h|high)   PRIO_IN=high;   return ;;
-        esac
-        echo "  Enter low, medium or high (l/m/h)."
-    done
-}
-
-prio_color() {
-    case $1 in high) printf '%s' "$RED";; medium) printf '%s' "$YEL";; *) printf '%s' "$GRN";; esac
-}
-
-print_task() {   # arg: a raw task line
-    local id name desc due prio extra
-    IFS='|' read -r id name desc due prio extra <<< "$1"
-    printf "  [%s] %-28s due %s  %s%s%s" "$id" "$name" "$due" "$(prio_color "$prio")" "$prio" "$RST"
-    [[ -n $extra ]] && printf "  (completed %s)" "$extra"
-    printf "\n"
-    [[ -n $desc ]] && printf "        %s\n" "$desc"
-}
-
-list_sorted() {  # arg: file; sorted by due date
-    if [[ ! -s $1 ]]; then echo "  (none)"; return; fi
-    sort -t'|' -k4,4 -k1,1n "$1" | while IFS= read -r line; do print_task "$line"; done
-}
-
-pause() { read -rp $'\nPress Enter to continue...' _; }
-
-# ------------------------------ 1. Add a task -----------------------------
 add_task() {
     echo -e "\n${BLD}--- Add a task ---${RST}"
     local name desc id
@@ -118,7 +50,6 @@ add_task() {
     echo "${GRN}Task #$id \"$name\" was added.${RST}"
 }
 
-# ------------------------------ 2. Edit a task ----------------------------
 edit_task() {
     echo -e "\n${BLD}--- Edit a task ---${RST}"
     list_sorted "$TASKS"
@@ -139,7 +70,6 @@ edit_task() {
     echo "${GRN}Task #$id was edited.${RST}"
 }
 
-# ----------------------------- 3. Delete a task ---------------------------
 delete_task() {
     echo -e "\n${BLD}--- Delete a task ---${RST}"
     list_sorted "$TASKS"
@@ -156,101 +86,6 @@ delete_task() {
     fi
 }
 
-# --------------------------- 4. View all tasks ----------------------------
-view_all() {
-    echo -e "\n${BLD}=== Unfinished tasks (by due date) ===${RST}"
-    list_sorted "$TASKS"
-    echo -e "\n${BLD}=== Completed tasks ===${RST}"
-    list_sorted "$DONE"
-}
-
-# ----------------------- 5. View upcoming deadlines -----------------------
-view_upcoming() {
-    local win d line due found=0
-    win=$(get_reminder_days)
-    echo -e "\n${BLD}=== Upcoming deadlines (next $win days) ===${RST}"
-    while IFS= read -r line; do
-        due=$(cut -d'|' -f4 <<< "$line"); d=$(days_until "$due")
-        if (( d < 0 )); then
-            found=1; echo "${RED}  OVERDUE by $(( -d )) day(s):${RST}"; print_task "$line"
-        elif (( d <= win )); then
-            found=1
-            if (( d == 0 )); then echo "${YEL}  DUE TODAY:${RST}"
-            else echo "${YEL}  Due in $d day(s):${RST}"; fi
-            print_task "$line"
-        fi
-    done < <(sort -t'|' -k4,4 "$TASKS")
-    (( found )) || echo "  No upcoming or overdue deadlines. Nice work!"
-}
-
-# --------------------------- 6. Change priority ---------------------------
-change_priority() {
-    echo -e "\n${BLD}--- Change priority ---${RST}"
-    list_sorted "$TASKS"
-    [[ -s $TASKS ]] || return
-    local id line oid name desc due prio
-    read -rp "Enter the ID of the task: " id
-    if ! task_exists "$id"; then echo "No pending task with ID '$id'."; return; fi
-    IFS='|' read -r oid name desc due prio <<< "$(get_task "$id")"
-    echo "Current priority: $prio"
-    ask_priority "New priority (low/medium/high): "
-    NEWLINE="$id|$name|$desc|$due|$PRIO_IN" awk -F'|' -v id="$id" \
-        '$1==id{print ENVIRON["NEWLINE"]; next} {print}' "$TASKS" > "$TASKS.tmp" && mv "$TASKS.tmp" "$TASKS"
-    echo "${GRN}Task #$id priority changed to $PRIO_IN.${RST}"
-}
-
-# ------------------------ 7. Mark task as completed -----------------------
-complete_task() {
-    echo -e "\n${BLD}--- Mark task as completed ---${RST}"
-    list_sorted "$TASKS"
-    [[ -s $TASKS ]] || return
-    local id line
-    read -rp "Enter the ID of the completed task: " id
-    if ! task_exists "$id"; then echo "No pending task with ID '$id'."; return; fi
-    line=$(get_task "$id")
-    echo "$line|$(date +%F)" >> "$DONE"
-    awk -F'|' -v id="$id" '$1!=id' "$TASKS" > "$TASKS.tmp" && mv "$TASKS.tmp" "$TASKS"
-    echo "${GRN}Task #$id marked as completed. Great job!${RST}"
-}
-
-# ------------------------- 8. Import tasks from file ----------------------
-# Any line containing a YYYY-MM-DD date becomes a task. The rest of the line
-# is the name. The words low/medium/high set the priority (default: medium).
-# Lines that are blank or start with # are skipped.
-import_tasks() {
-    echo -e "\n${BLD}--- Import tasks from a file ---${RST}"
-    local path line due name prio added=0 skipped=0 id
-    read -rp "Path to the file: " path
-    path=${path/#\~/$HOME}
-    if [[ ! -f $path ]]; then echo "File not found: $path"; return; fi
-    while IFS= read -r line || [[ -n $line ]]; do
-        line=${line%$'\r'}
-        [[ -z ${line//[[:space:]]/} || $line == \#* ]] && continue
-        due=""
-        if [[ $line =~ ([0-9]{4}-[0-9]{2}-[0-9]{2}) ]]; then due=${BASH_REMATCH[1]}; fi
-        if [[ -n $due ]] && valid_date "$due"; then
-            prio=medium
-            shopt -s nocasematch
-            if   [[ $line =~ high ]]; then prio=high
-            elif [[ $line =~ low  ]]; then prio=low; fi
-            shopt -u nocasematch
-            name=${line/$due/}
-            name=$(sed -E 's/\(?\b(high|medium|low)\b( priority)?\)?//Ig; s/[,;|]+/ /g; s/\(\)//g; s/^[[:space:]:-]+//; s/[[:space:]:-]+$//; s/[[:space:]]+/ /g' <<< "$name")
-            name=$(clean "$name")
-            [[ -z $name ]] && name="Untitled task"
-            id=$(next_id)
-            echo "$id|$name|Imported from $(basename "$path")|$due|$prio" >> "$TASKS"
-            echo "  + #$id $name ($due, $prio)"
-            added=$((added+1))
-        else
-            echo "  ! Skipped (no valid date): $line"
-            skipped=$((skipped+1))
-        fi
-    done < "$path"
-    echo "${GRN}Import finished: $added task(s) added, $skipped skipped.${RST}"
-}
-
-# ------------------------------ 9. Calendar view --------------------------
 tasks_on() {  # print pending tasks due on date $1
     local hit=0 line
     while IFS= read -r line; do print_task "$line"; hit=1; done \
@@ -314,31 +149,6 @@ calendar_menu() {
     case $c in 1) cal_day;; 2) cal_week;; 3) cal_month;; *) echo "Invalid choice.";; esac
 }
 
-# ------------------------- 10. Set reminder window ------------------------
-set_reminder() {
-    local n
-    echo -e "\nCurrent reminder window: $(get_reminder_days) day(s)."
-    read -rp "Remind me about deadlines within how many days? " n
-    if [[ $n =~ ^[0-9]+$ ]]; then
-        echo "REMINDER_DAYS=$n" > "$CONF"
-        echo "${GRN}Reminder window set to $n day(s).${RST}"
-    else
-        echo "Please enter a whole number."
-    fi
-}
-
-# Startup banner: remind the user right away.
-startup_reminder() {
-    local win cnt=0 line d
-    win=$(get_reminder_days)
-    while IFS= read -r line; do
-        d=$(days_until "$(cut -d'|' -f4 <<< "$line")")
-        (( d <= win )) && cnt=$((cnt+1))
-    done < "$TASKS"
-    (( cnt > 0 )) && echo "${YEL}Reminder: $cnt task(s) are overdue or due within $win day(s). See option 5.${RST}"
-}
-
-# ---------------------------------- Menu ----------------------------------
 show_menu() {
     cat << MENU
 
