@@ -1,0 +1,7 @@
+# Sample file for menu option 8 (any line containing YYYY-MM-DD becomes a task)
+Math Assignment 3 - 2026-12-12 high
+Physics Lab Report, 2026-12-15
+CS Final Project 2026-12-18 HIGH
+Read Chapter 7 (low priority) 2026-12-20
+English Essay Draft 2026-12-09 medium
+This line has no date so it is skipped
