@@ -78,4 +78,38 @@ pass "Delete and cancellation"
 run 99 11
 has "Invalid option" output.log
 pass "Invalid menu selection"
-echo "All 14 integration tests passed."
+cli() {
+    timeout 15 bash taskOrganizer.sh "$@" < /dev/null > output.log 2> errors.log
+    [[ ! -s errors.log ]]
+}
+reject_cli() {
+    local rc=0
+    timeout 15 bash taskOrganizer.sh "$@" < /dev/null > output.log 2> errors.log || rc=$?
+    [[ $rc == 2 ]]
+    has "Error:" errors.log
+}
+cli --help
+has "Usage:" output.log
+pass "CLI help"
+cli --list
+has "Biology final" output.log
+pass "CLI list"
+cli --upcoming
+has "Upcoming deadlines" output.log
+pass "CLI upcoming"
+printf '%s\n' "CLI task $today high" > "cli import.txt"
+cli --import "$work/cli import.txt"
+has "1 task(s) added, 0 skipped" output.log
+has "CLI task|Imported from cli import.txt|$today|high" tasks.txt
+pass "CLI import with spaces in filename"
+cli --calendar "$month"
+has "Tasks this month" output.log
+has "CLI task" output.log
+pass "CLI calendar"
+reject_cli --unknown
+reject_cli --import
+reject_cli --import missing.txt
+reject_cli --calendar 2026-13
+reject_cli --list extra
+pass "CLI invalid arguments"
+echo "All 20 integration tests passed."

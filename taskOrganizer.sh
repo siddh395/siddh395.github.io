@@ -115,7 +115,7 @@ cal_week() {
 
 cal_month() {
     local in ym first ndays offset day mark ds line
-    read -rp "Month (YYYY-MM) [current]: " in
+    if (( $# )); then in=$1; else read -rp "Month (YYYY-MM) [current]: " in; fi
     ym=${in:-$(date +%Y-%m)}
     if ! date -d "$ym-01" >/dev/null 2>&1 || [[ ! $ym =~ ^[0-9]{4}-[0-9]{2}$ ]]; then
         echo "Invalid month."; return
@@ -192,4 +192,50 @@ main() {
     done
 }
 
-main
+usage() {
+    cat <<'HELP'
+Usage: bash taskOrganizer.sh [OPTION]
+  (no arguments)              Open interactive menu
+  --help                      Show this help
+  --list                      List pending and completed tasks
+  --upcoming                  Show upcoming deadlines
+  --import FILE               Import tasks from a text file
+  --calendar [YYYY-MM]        Show monthly calendar (default: current month)
+HELP
+}
+
+cli_error() {
+    printf 'Error: %s\n' "$1" >&2
+    usage >&2
+    return 2
+}
+
+dispatch() {
+    if (( $# == 0 )); then main; return; fi
+    case "$1" in
+        --help|-h)
+            [[ $# == 1 ]] || { cli_error "Unexpected arguments"; return 2; }
+            usage ;;
+        --list|--upcoming)
+            [[ $# == 1 ]] || { cli_error "Unexpected arguments"; return 2; }
+            init_files || return 1
+            if [[ $1 == --list ]]; then view_all; else view_upcoming; fi
+            return 0 ;;
+        --import)
+            [[ $# == 2 ]] || { cli_error "Provide an import file"; return 2; }
+            [[ -f $2 && -r $2 ]] || { cli_error "Cannot read import file: $2"; return 2; }
+            init_files || return 1
+            import_tasks "$2" ;;
+        --calendar)
+            [[ $# -le 2 ]] || { cli_error "Provide at most one month"; return 2; }
+            local month_arg="${2:-$(date +%Y-%m)}"
+            [[ $month_arg =~ ^[0-9]{4}-[0-9]{2}$ ]] && valid_date "$month_arg-01" || {
+                cli_error "Month must be YYYY-MM"; return 2;
+            }
+            init_files || return 1
+            cal_month "$month_arg" ;;
+        *) cli_error "Unknown option: $1"; return 2 ;;
+    esac
+}
+
+dispatch "$@"

@@ -52,7 +52,7 @@ view_all() {
 import_tasks() {
     echo -e "\n${BLD}--- Import tasks from a file ---${RST}"
     local path line due name prio added=0 skipped=0 id
-    read -rp "Path to the file: " path
+    if (( $# )); then path=$1; else read -rp "Path to the file: " path; fi
     path=${path/#\~/$HOME}
     if [[ ! -f $path ]]; then echo "File not found: $path"; return; fi
     while IFS= read -r line || [[ -n $line ]]; do

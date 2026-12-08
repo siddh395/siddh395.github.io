@@ -16,6 +16,33 @@ chmod +x taskOrganizer.sh
 ./taskOrganizer.sh
 ```
 
+## Command-line arguments
+
+The interactive menu is available without arguments. These options run directly:
+
+```bash
+bash taskOrganizer.sh --help
+bash taskOrganizer.sh --list
+bash taskOrganizer.sh --upcoming
+bash taskOrganizer.sh --import sample_import.txt
+bash taskOrganizer.sh --calendar
+bash taskOrganizer.sh --calendar 2026-12
+```
+
+Invalid options or missing arguments return exit status 2.
+
+## Automated testing
+
+[GitHub Actions test results](https://github.com/siddh395/siddh395.github.io/actions)
+
+Run the integration suite locally on Linux or WSL:
+
+```bash
+bash tests/integration.sh
+```
+
+Tests use temporary copies of the scripts and do not change your actual task data.
+
 ## Menu
 | # | Option | Description |
 |---|--------|-------------|
